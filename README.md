@@ -22,8 +22,8 @@ case 02 every presented artifact is byte-identical to the baseline.
 
 ## Status
 
-Cases 00 to 03 follow revision -00. Case 04 waits for revision -01 of the
-draft and will be added here once -01 is published.
+Cases 00 to 03 follow revision -00. Work on revision -01, including case 04,
+is in `draft-01/`. It waits for the -01 Validation Profile.
 
 ## Layout
 
