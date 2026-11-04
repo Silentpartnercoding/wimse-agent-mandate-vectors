@@ -201,14 +201,14 @@ ANCHORS_BYTES = anchors_bytes()
 # ---------------------------------------------------------------- Appendix A story
 
 
-def authority_payload(exp=1824336000):
+def authority_payload(exp=1824336000, delegator=None):
     return {
         "iss": REGISTER,
         "jti": "aa-5c1e",
         "iat": 1792800000,
         "exp": exp,
         "principal": dict(PRINCIPAL),
-        "delegator": dict(DELEGATOR),
+        "delegator": dict(delegator or DELEGATOR),
         "powers": [{
             "type": "payment_initiation",
             "constraints": [
@@ -221,11 +221,11 @@ def authority_payload(exp=1824336000):
     }
 
 
-def root_payload(aa_jws, root_max="20000.00"):
+def root_payload(aa_jws, root_max="20000.00", max_depth=1, jti="ma-90b2"):
     return {
         "iss": MANDATE_ISSUER,
         "sub": TREASURY,
-        "jti": "ma-90b2",
+        "jti": jti,
         "iat": 1792886400,
         "nbf": 1792886400,
         "exp": 1795478400,
@@ -247,14 +247,14 @@ def root_payload(aa_jws, root_max="20000.00"):
                 {"pred": "cosign_above", "ptr": "/instructedAmount/amount", "value": "10000.00"},
             ],
         }],
-        "max_depth": 1,
+        "max_depth": max_depth,
         "aud": [RP],
         "tf": TF,
         "loa": "substantial",
     }
 
 
-def sub_payload(root_jws):
+def sub_payload(root_jws, iban="DE89370400440532013000"):
     return {
         "iss": TREASURY,
         "sub": RECONCILE,
@@ -273,7 +273,7 @@ def sub_payload(root_jws):
             "constraints": [
                 {"pred": "eq", "ptr": "/instructedAmount/currency", "value": "EUR"},
                 {"pred": "max", "ptr": "/instructedAmount/amount", "value": "5000.00"},
-                {"pred": "eq", "ptr": "/creditorAccount/iban", "value": "DE89370400440532013000"},
+                {"pred": "eq", "ptr": "/creditorAccount/iban", "value": iban},
                 {"pred": "sum_max", "ptr": "/instructedAmount/amount",
                  "value": "20000.00", "period": 2592000, "budget": "monthly-out"},
                 {"pred": "cosign_above", "ptr": "/instructedAmount/amount", "value": "5000.00"},
@@ -297,13 +297,19 @@ def wit_payload():
     }
 
 
-REQUEST = [{
-    "type": "payment_initiation",
-    "actions": ["initiate"],
-    "locations": ["https://bank.example/payments"],
-    "instructedAmount": {"currency": "EUR", "amount": "4000.00"},
-    "creditorAccount": {"iban": "DE89370400440532013000"},
-}]
+def request(iban="DE89370400440532013000"):
+    return [{
+        "type": "payment_initiation",
+        "actions": ["initiate"],
+        "locations": ["https://bank.example/payments"],
+        "instructedAmount": {"currency": "EUR", "amount": "4000.00"},
+        "creditorAccount": {"iban": iban},
+    }]
+
+# Case 06: a creditor account outside the root's "in" list.
+OTHER_IBAN = "GB33BUKB20201555555555"
+# Case 08: a delegator other than the root's.
+OTHER_DELEGATOR = {"id": "p-77a3", "scheme": "urn:example:pairwise"}
 
 
 def hdr(typ, kid=None, jwk=None):
@@ -325,19 +331,29 @@ def second_authority_payload():
 
 
 def build_case(variant):
-    """variant: baseline | root_broader | aa_not_presented | aa_expired | second_aa_not_presented"""
+    """variant: baseline | root_broader | aa_not_presented | aa_expired | second_aa_not_presented
+    | parent_not_presented | leaf_payee_outside_root | root_no_subdelegation | aa_other_delegator"""
     aa_exp = 1792886400 if variant == "aa_expired" else 1824336000
-    aa_p = authority_payload(exp=aa_exp)
+    aa_p = authority_payload(exp=aa_exp,
+                             delegator=OTHER_DELEGATOR if variant == "aa_other_delegator" else None)
     aa = sign(hdr("authority+jwt", kid="as-1"), aa_p, "as-1")
     aa2 = aa2_p = None
     root_max = "200000.00" if variant == "root_broader" else "20000.00"
-    root_p = root_payload(aa, root_max=root_max)
+    root_depth = 0 if variant == "root_no_subdelegation" else 1
+    root_p = root_payload(aa, root_max=root_max, max_depth=root_depth)
     if variant == "second_aa_not_presented":
         aa2_p = second_authority_payload()
         aa2 = sign(hdr("authority+jwt", kid="as-1"), aa2_p, "as-1")
         root_p["authority"].append(ref(aa2, iss=REGISTER))
     root = sign(hdr("mandate+jwt", kid="mi-1"), root_p, "mi-1")
-    sub_p = sub_payload(root)
+    # Case 05: the leaf's parent is a root that is never presented. It has the
+    # baseline claims except jti, so its digest differs from the presented root.
+    parent = parent_p = None
+    if variant == "parent_not_presented":
+        parent_p = root_payload(aa, jti="ma-4e61")
+        parent = sign(hdr("mandate+jwt", kid="mi-1"), parent_p, "mi-1")
+    iban = OTHER_IBAN if variant == "leaf_payee_outside_root" else "DE89370400440532013000"
+    sub_p = sub_payload(parent or root, iban=iban)
     sub = sign(hdr("mandate+jwt", jwk=dict(KEYS["ai-treasury-1"]["pub"])), sub_p, "ai-treasury-1")
     wit_p = wit_payload()
     wit = sign(hdr("wit+jwt", kid="op-1"), wit_p, "op-1")
@@ -346,7 +362,8 @@ def build_case(variant):
         "aa": aa, "aa_p": aa_p, "aa2": aa2, "aa2_p": aa2_p,
         "root": root, "sub": sub, "wit": wit,
         "root_p": root_p, "sub_p": sub_p, "wit_p": wit_p,
-        "evidence": evidence, "ad_bytes": compact(REQUEST),
+        "parent": parent, "parent_p": parent_p,
+        "evidence": evidence, "ad_bytes": compact(request(iban)),
         "aa_presented": variant != "aa_not_presented",
     }
 
@@ -430,7 +447,157 @@ CASES = [
         "diagnostics": lambda c: [{"code": "authority_not_presented", "artifact": dref(c["aa2"])}],
         "aa_supports": True,
     },
+    # Cases 05 to 08: presentations that a receiver checking only the leaf, its
+    # WIT and the PoP binding would accept, and that full-chain validation
+    # rejects. Each writes check-coverage.json (see README).
+    {
+        "dir": "05-parent-not-presented",
+        "variant": "parent_not_presented",
+        "title": "Leaf parent reference matches no presented mandate",
+        "change": "The sub-delegated mandate's parent references a root (jti ma-4e61) that is not "
+                  "presented. mandate_evidence carries the baseline root and Authority Assertion, "
+                  "whose digests do not match the reference.",
+        "appendix_b": "Chain without a reachable root: invalid, chain_broken; authority is not_evaluated",
+        "outcome": "invalid",
+        "authority": "not_evaluated",
+        "errors": lambda c: [{"code": "chain_broken", "artifact": dref(c["sub"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+        "root_reached": False,
+        "defect": "chain_broken",
+    },
+    {
+        "dir": "06-leaf-payee-outside-root",
+        "variant": "leaf_payee_outside_root",
+        "title": "Leaf permits a creditor account the root does not list",
+        "change": "The sub-delegated mandate's eq constraint on /creditorAccount/iban is "
+                  "GB33BUKB20201555555555, which is not in the root's in list. The request pays "
+                  "that account.",
+        "appendix_b": "No matching row (the not_attenuated row adds a constraint on an unadmitted "
+                      "member); expected per Sections 4.7 and 9.3 step 8: invalid, not_attenuated",
+        "outcome": "invalid",
+        "authority": "established",
+        "errors": lambda c: [{"code": "not_attenuated", "artifact": dref(c["sub"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": True,
+        "defect": "not_attenuated",
+    },
+    {
+        "dir": "07-root-forbids-subdelegation",
+        "variant": "root_no_subdelegation",
+        "title": "Root max_depth 0, leaf sub-delegated anyway",
+        "change": "The root mandate's max_depth is 0 instead of 1. The sub-delegated mandate is "
+                  "unchanged (max_depth absent, default 0).",
+        "appendix_b": "No matching row; expected per Sections 4.8 and 9.3 step 8: invalid, depth_exceeded",
+        "outcome": "invalid",
+        "authority": "established",
+        "errors": lambda c: [{"code": "depth_exceeded", "artifact": dref(c["sub"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": True,
+        "defect": "depth_exceeded",
+    },
+    {
+        "dir": "08-authority-other-delegator",
+        "variant": "aa_other_delegator",
+        "title": "Authority Assertion names a different delegator than the root",
+        "change": "The Authority Assertion's delegator is p-77a3 instead of p-41f9. The root "
+                  "references it and it is presented.",
+        "appendix_b": "No matching row; expected per Section 9.4: invalid, authority_mismatch; "
+                      "authority is refuted",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [{"code": "authority_mismatch", "artifact": dref(c["root"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+        "defect": "authority_mismatch",
+    },
 ]
+
+STEP_NAMES = {
+    1: "Chain and context", 2: "Structure", 3: "Profile conformance", 4: "Signatures and keys",
+    5: "Framework compatibility", 6: "Time", 7: "Status", 8: "Links", 9: "Authority",
+    10: "Binding", 11: "Audience", 12: "Action match", 13: "Optional evidence",
+}
+
+# What a leaf-only receiver does. Non-normative: -01 defines no such receiver.
+# It is the receiver that check.py --leaf-only models.
+LEAF_ONLY_STEPS = {
+    1: ("not run", "parent references are not followed; no root is looked for"),
+    2: ("partly performed", "leaf mandate and WIT only"),
+    3: ("partly performed", "leaf mandate and WIT only, under the leaf's tf"),
+    4: ("partly performed", "leaf signature verified with the key in its own jwk header; that "
+                            "key's thumbprint is not compared with a parent cnf.jkt; WIT verified "
+                            "under an operator anchor for the leaf's tf; no ancestor or Authority "
+                            "Assertion verified"),
+    5: ("not run", "no root, so no framework context to compare with"),
+    6: ("partly performed", "leaf mandate and WIT only"),
+    7: ("not run", "no artifact carries status in these cases"),
+    8: ("not run", "needs the parent"),
+    9: ("not run", "needs the root and its Authority Assertions"),
+    10: ("performed", "PoP outcome and WIT match against the leaf (Section 6.1)"),
+    11: ("partly performed", "leaf aud only"),
+    12: ("performed", "against the leaf's perms"),
+    13: ("not run", "no optional evidence in these cases"),
+}
+
+
+def full_chain_steps(case):
+    """Which steps of Section 9.3 full-chain validation performs for this case."""
+    root = case.get("root_reached", True)
+    no_root = "skipped: no root is reached (Section 9.3 step 1)"
+    out = {
+        1: ("performed", "chain_broken recorded on the leaf" if not root else "root reached"),
+        2: ("performed", "leaf and WIT" if not root else "every required artifact"),
+        3: ("performed", "") if root else ("skipped", no_root),
+        4: ("performed", "") if root else ("skipped", no_root),
+        5: ("performed", "") if root else ("skipped", no_root),
+        6: ("performed", "leaf and WIT" if not root else "every required artifact"),
+        7: ("skipped", "premise absent: no artifact carries status") if root else ("skipped", no_root),
+        8: ("performed", "") if root else ("skipped", "premise absent: the leaf's parent was not recovered"),
+        9: ("performed", "") if root else ("skipped", "authority not_evaluated: no root is reached"),
+        10: ("performed", ""),
+        11: ("performed", ""),
+        12: ("performed", ""),
+        13: ("skipped", "premise absent: no optional evidence"),
+    }
+    return out
+
+
+def steps_json(steps):
+    out = []
+    for n in sorted(steps):
+        status, detail = steps[n]
+        e = {"step": n, "name": STEP_NAMES[n], "status": status}
+        if detail:
+            e["detail"] = detail
+        out.append(e)
+    return out
+
+
+def coverage(case, c):
+    exp = expected_result_codes(case, c)
+    return {
+        "note": "Non-normative. -01 defines no member of the Validation Result that lists the "
+                "steps performed or skipped; this file records them for these vectors only. "
+                "The status words are this file's own, except skipped, not_evaluated and the "
+                "codes, which are the draft's.",
+        "full_chain": {
+            "outcome": case["outcome"],
+            "authority": case["authority"],
+            "errors": exp,
+            "steps": steps_json(full_chain_steps(case)),
+        },
+        "leaf_only": {
+            "conclusion": "accept",
+            "codes": [],
+            "steps": steps_json(LEAF_ONLY_STEPS),
+            "missed": case["defect"],
+        },
+    }
+
+
+def expected_result_codes(case, c):
+    return [e["code"] for e in sort_entries(case["errors"](c))]
 
 
 def claim(name, value, jws, role):
@@ -445,6 +612,27 @@ def sort_entries(lst):
 
 
 def expected_result(case, c, profile_ref, anchors_ref):
+    if not case.get("root_reached", True):
+        # Section 9.3 step 1: no root reached, so steps 3 to 5 and 7 are
+        # skipped. Step 4 was not performed for any artifact, so Section 9.6
+        # admits no claims. chain lists the recovered mandates, highest
+        # recovered ancestor first: only the leaf. tf is null (see README).
+        return {
+            "outcome": case["outcome"],
+            "profile": profile_ref,
+            "anchors": anchors_ref,
+            "time": T_APPENDIX_A,
+            "tf": None,
+            "chain": [dref(c["sub"])],
+            "errors": sort_entries(case["errors"](c)),
+            "diagnostics": sort_entries(case["diagnostics"](c)),
+            "authority": case["authority"],
+            "claims": [],
+            "alternatives": [],
+            "evidence": [],
+            "rejected": [],
+            "status_evidence": [],
+        }
     claims = []
     # Role names: mandate_issuer for the root. Table 3 calls the issuer of a
     # sub-delegated mandate the delegating agent instance but defines no token
@@ -515,6 +703,8 @@ def main(out):
             write(os.path.join(d, "authority-assertion-not-presented.jws"), c["aa"].encode("ascii"))
         if c["aa2"] is not None:
             write(os.path.join(d, "authority-assertion-2-not-presented.jws"), c["aa2"].encode("ascii"))
+        if c["parent"] is not None:
+            write(os.path.join(d, "parent-mandate-not-presented.jws"), c["parent"].encode("ascii"))
         write(os.path.join(d, "root-mandate.jws"), c["root"].encode("ascii"))
         write(os.path.join(d, "sub-mandate.jws"), c["sub"].encode("ascii"))
         write(os.path.join(d, "wit.jws"), c["wit"].encode("ascii"))
@@ -547,6 +737,9 @@ def main(out):
         if c["aa2"] is not None:
             decoded["authority_assertion_2_not_presented"] = {
                 "header": json.loads(_part(c["aa2"], 0)), "payload": c["aa2_p"]}
+        if c["parent"] is not None:
+            decoded["parent_mandate_not_presented"] = {
+                "header": json.loads(_part(c["parent"], 0)), "payload": c["parent_p"]}
         decoded.update({
             "root_mandate": {"header": json.loads(_part(c["root"], 0)), "payload": c["root_p"]},
             "sub_mandate": {"header": json.loads(_part(c["sub"], 0)), "payload": c["sub_p"]},
@@ -555,6 +748,8 @@ def main(out):
         write(os.path.join(d, "decoded.json"), pretty(decoded))
         write(os.path.join(d, "expected-result.json"),
               pretty(expected_result(case, c, profile_ref, anchors_ref)))
+        if "defect" in case:
+            write(os.path.join(d, "check-coverage.json"), pretty(coverage(case, c)))
 
 
 def _part(jws, i):

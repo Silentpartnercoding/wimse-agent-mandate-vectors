@@ -1,0 +1,21 @@
+{
+  "case": "Authority Assertion names a different delegator than the root",
+  "change_from_baseline": "The Authority Assertion's delegator is p-77a3 instead of p-41f9. The root references it and it is presented.",
+  "appendix_b": "No matching row; expected per Section 9.4: invalid, authority_mismatch; authority is refuted",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

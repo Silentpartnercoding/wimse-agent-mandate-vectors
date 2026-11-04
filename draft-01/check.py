@@ -461,7 +461,9 @@ def validate(vdir, cdir):
         if verify_role(root, "mandate_issuer", ctx):
             verified.add(root.ref["dig"])
     for i, m in enumerate(chain):
-        if m is root:
+        if m is root or fw is None:
+            # Step 1: with no root reached, or no accepted framework context,
+            # step 4 is skipped for every artifact and records nothing.
             continue
         parent = chain[i - 1] if i > 0 else None
         jwk = m.header.get("jwk")
@@ -696,6 +698,23 @@ def validate(vdir, cdir):
                            "authority_source")
     add_claims(wit, ["iss", "sub"], "operator")
 
+    # Which steps were performed (non-normative trace, compared with
+    # check-coverage.json where a case has one).
+    ctx_ok = root is not None and fw is not None
+    has_status = any("status" in a.payload for a in chain + presented + [wit])
+    trace = {1: "performed", 2: "performed",
+             3: "performed" if ctx_ok else "skipped",
+             4: "performed" if ctx_ok else "skipped",
+             5: "performed" if ctx_ok else "skipped",
+             6: "performed",
+             7: "performed" if ctx_ok and has_status else "skipped",
+             8: "performed" if len(chain) >= 2 else "skipped",
+             9: "skipped" if authority == "not_evaluated" else "performed",
+             10: "performed",
+             11: "performed" if any("aud" in m.payload for m in chain) else "skipped",
+             12: "performed",
+             13: "skipped"}  # no optional evidence is input in these cases
+
     result = {
         "outcome": outcome,
         "profile": {"uri": inputs["profile"]["uri"], "dig": dig(profile_bytes)},
@@ -712,7 +731,127 @@ def validate(vdir, cdir):
         "rejected": [],
         "status_evidence": [],
     }
-    return result, notes
+    return result, notes, trace
+
+
+# ---------------------------------------------------------------- leaf-only receiver
+# NON-NORMATIVE. -01 defines no such receiver. This models a receiver that
+# checks only the leaf mandate, its WIT and the PoP binding: it does not follow
+# parent, does not verify any ancestor or Authority Assertion, and so never runs
+# Section 9.3 steps 1, 5, 7 (here), 8, 9 or 13. It reuses the codes of -01 for
+# the checks it does run. Its conclusion is accept or reject; it produces no
+# Validation Result.
+
+LEAF_ONLY_TRACE = {1: "not run", 2: "partly performed", 3: "partly performed",
+                   4: "partly performed", 5: "not run", 6: "partly performed",
+                   7: "not run", 8: "not run", 9: "not run", 10: "performed",
+                   11: "partly performed", 12: "performed", 13: "not run"}
+
+
+def leaf_only(vdir, cdir):
+    pdir = "profile" if os.path.isdir(os.path.join(vdir, "profile")) else "profile-provisional"
+    profile = json.loads(open(os.path.join(vdir, pdir, "profil.json"), "rb").read())
+    anchors = json.loads(open(os.path.join(vdir, "trust-anchors.json"), "rb").read())["anchors"]
+    pres = json.load(open(os.path.join(cdir, "presentation.json")))
+    inputs = json.load(open(os.path.join(cdir, "inputs.json")))
+    T, skew = inputs["time"], profile["max_clock_skew"]
+    codes = []
+    leaf, wit = Artifact(pres["subject_token"]), Artifact(pres["actor_token"])
+    lp, wp = leaf.payload, wit.payload
+    # Step 2, leaf and WIT only.
+    if (not leaf.ok or leaf.typ != "mandate+jwt" or any(k not in lp for k in MANDATE_REQ)
+            or not isinstance(lp.get("cnf"), dict) or "jkt" not in lp["cnf"]
+            or not party_ok(lp.get("principal")) or not party_ok(lp.get("delegator"))
+            or not lp.get("perms") or not sum_max_budgets_ok(lp["perms"])):
+        codes.append("malformed")
+    if (not wit.ok or wit.typ != "wit+jwt" or any(k not in wp for k in WIT_REQ)
+            or "jwk" not in wp.get("cnf", {})):
+        codes.append("malformed")
+    if codes:
+        return "reject", codes, LEAF_ONLY_TRACE
+    tf = lp["tf"]
+    fw = profile["frameworks"].get(tf)
+    if fw is None:
+        return "reject", ["framework_not_accepted"], LEAF_ONLY_TRACE
+    # Step 3, leaf and WIT, under the leaf's tf.
+    for a in (leaf, wit):
+        if a.header.get("alg") not in fw["algs"]:
+            codes.append("alg_not_allowed")
+        for party in ("principal", "delegator"):
+            if party in a.payload and a.payload[party].get("scheme") not in fw["party_schemes"]:
+                codes.append("scheme_not_accepted")
+        lim = fw["max_validity"].get(a.typ)
+        if lim is not None and a.payload["exp"] - a.payload["iat"] > lim:
+            codes.append("lifetime_exceeded")
+    # Step 4, partly: the leaf against its own jwk header (a root leaf against a
+    # mandate_issuer anchor), the WIT against an operator anchor.
+    def anchored(art, role):
+        return any(anc["role"] == role and art.payload.get("iss") in anc["iss"] and tf in anc["frameworks"]
+                   and any(art.verify(k) for k in anc["keys"]) for anc in anchors)
+    if "parent" in lp:
+        jwk = leaf.header.get("jwk")
+        if jwk is None:
+            codes.append("key_missing")
+        elif not leaf.verify(jwk):
+            codes.append("signature_invalid")
+    elif not anchored(leaf, "mandate_issuer"):
+        codes.append("signature_invalid")
+    if not anchored(wit, "operator"):
+        codes.append("signature_invalid")
+    # Step 6, leaf and WIT.
+    for a in (leaf, wit):
+        if "nbf" in a.payload and not a.payload["nbf"] <= T + skew:
+            codes.append("not_yet_valid")
+        if not T < a.payload["exp"] + skew:
+            codes.append("expired")
+    # Step 10.
+    wjwk = wp["cnf"]["jwk"]
+    if wp.get("sub") != lp.get("sub") or jwk_thumbprint(wjwk) != lp["cnf"]["jkt"]:
+        codes.append("binding_mismatch")
+    if inputs["pop"]["outcome"] != "ok":
+        codes.append("pop_failed")
+    # Step 11, leaf only.
+    if "aud" in lp and inputs["rp"] not in lp["aud"]:
+        codes.append("audience_mismatch")
+    # Step 12.
+    req_list = json.loads(pres["authorization_details"])
+    tp = profile["types"].get(req_list[0].get("type")) if len(req_list) == 1 else None
+    if tp is None:
+        codes.append("request_malformed")
+    else:
+        try:
+            jsonschema.Draft202012Validator(tp["schema"]).validate(req_list[0])
+            if not any(matches(req_list[0], perm, T, profile) for perm in lp["perms"]):
+                codes.append("action_not_permitted")
+        except jsonschema.ValidationError:
+            codes.append("request_malformed")
+    codes = sorted(set(codes))
+    return ("reject" if codes else "accept"), codes, LEAF_ONLY_TRACE
+
+
+def check_coverage(cdir, computed, trace, lo_conclusion, lo_codes):
+    """Compare the computed traces with check-coverage.json. Returns a list of differences."""
+    path = os.path.join(cdir, "check-coverage.json")
+    if not os.path.exists(path):
+        return []
+    cov = json.load(open(path))
+    out = []
+    fc, lo = cov["full_chain"], cov["leaf_only"]
+    if fc["outcome"] != computed["outcome"] or fc["authority"] != computed["authority"]:
+        out.append("full_chain outcome or authority differs")
+    if fc["errors"] != [e["code"] for e in computed["errors"]]:
+        out.append("full_chain errors differ")
+    for e in fc["steps"]:
+        if trace[e["step"]] != e["status"]:
+            out.append(f"full_chain step {e['step']}: computed {trace[e['step']]} expected {e['status']}")
+    if lo["conclusion"] != lo_conclusion or lo["codes"] != lo_codes:
+        out.append(f"leaf_only: computed {lo_conclusion} {lo_codes} expected {lo['conclusion']} {lo['codes']}")
+    for e in lo["steps"]:
+        if LEAF_ONLY_TRACE[e["step"]] != e["status"]:
+            out.append(f"leaf_only step {e['step']} differs")
+    if lo["missed"] not in fc["errors"]:
+        out.append("leaf_only missed code is not a full_chain error")
+    return out
 
 
 def main(vdir):
@@ -721,8 +860,10 @@ def main(vdir):
     for name in sorted(os.listdir(cases_dir)):
         cdir = os.path.join(cases_dir, name)
         expected = json.load(open(os.path.join(cdir, "expected-result.json")))
-        computed, notes = validate(vdir, cdir)
-        ok = result_identical(computed, expected)
+        computed, notes, trace = validate(vdir, cdir)
+        lo_conclusion, lo_codes = leaf_only(vdir, cdir)[:2]
+        cov_diffs = check_coverage(cdir, computed, trace, lo_conclusion, lo_codes)
+        ok = result_identical(computed, expected) and not cov_diffs
         all_ok &= ok
         codes = ", ".join(e["code"] for e in computed["errors"]) or "none"
         diags = ", ".join(e["code"] for e in computed["diagnostics"]) or "none"
@@ -731,8 +872,10 @@ def main(vdir):
               f"alternatives={len(computed['alternatives'])}")
         for n in notes:
             print(f"     {n}")
+        print(f"     leaf-only receiver (non-normative): {lo_conclusion}"
+              + (f" [{', '.join(lo_codes)}]" if lo_codes else ""))
         if not ok:
-            for d in diff_paths(computed, expected):
+            for d in diff_paths(computed, expected) + cov_diffs:
                 print("     " + d)
     print("all cases agree with expected results" if all_ok else "MISMATCH")
     return 0 if all_ok else 1

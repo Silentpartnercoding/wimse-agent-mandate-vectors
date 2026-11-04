@@ -1,0 +1,21 @@
+{
+  "case": "Leaf parent reference matches no presented mandate",
+  "change_from_baseline": "The sub-delegated mandate's parent references a root (jti ma-4e61) that is not presented. mandate_evidence carries the baseline root and Authority Assertion, whose digests do not match the reference.",
+  "appendix_b": "Chain without a reachable root: invalid, chain_broken; authority is not_evaluated",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

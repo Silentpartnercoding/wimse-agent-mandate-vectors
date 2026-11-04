@@ -1,0 +1,21 @@
+{
+  "case": "Root max_depth 0, leaf sub-delegated anyway",
+  "change_from_baseline": "The root mandate's max_depth is 0 instead of 1. The sub-delegated mandate is unchanged (max_depth absent, default 0).",
+  "appendix_b": "No matching row; expected per Sections 4.8 and 9.3 step 8: invalid, depth_exceeded",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

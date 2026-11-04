@@ -1,0 +1,21 @@
+{
+  "case": "Leaf permits a creditor account the root does not list",
+  "change_from_baseline": "The sub-delegated mandate's eq constraint on /creditorAccount/iban is GB33BUKB20201555555555, which is not in the root's in list. The request pays that account.",
+  "appendix_b": "No matching row (the not_attenuated row adds a constraint on an unadmitted member); expected per Sections 4.7 and 9.3 step 8: invalid, not_attenuated",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

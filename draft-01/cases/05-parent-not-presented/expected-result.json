@@ -1,0 +1,33 @@
+{
+  "outcome": "invalid",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "time": 1792972800,
+  "tf": null,
+  "chain": [
+    {
+      "dig": "zeJTaj6sRlWoU0yJCC18mC3K9viLD-PpR0mJ8X3SLNY"
+    }
+  ],
+  "errors": [
+    {
+      "code": "chain_broken",
+      "artifact": {
+        "dig": "zeJTaj6sRlWoU0yJCC18mC3K9viLD-PpR0mJ8X3SLNY"
+      }
+    }
+  ],
+  "diagnostics": [],
+  "authority": "not_evaluated",
+  "claims": [],
+  "alternatives": [],
+  "evidence": [],
+  "rejected": [],
+  "status_evidence": []
+}

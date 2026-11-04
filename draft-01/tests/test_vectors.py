@@ -4,6 +4,7 @@ Usage: python -m unittest discover -s tests
 """
 
 import filecmp
+import json
 import os
 import subprocess
 import sys
@@ -56,6 +57,25 @@ class VectorTests(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(ROOT, "check.py"), tmp],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_leaf_only_accepts_what_full_chain_rejects(self):
+        # Cases with check-coverage.json: full-chain validation gives invalid,
+        # the non-normative leaf-only receiver accepts.
+        sys.path.insert(0, ROOT)
+        import check
+        cases = os.path.join(ROOT, "cases")
+        found = 0
+        for name in sorted(os.listdir(cases)):
+            cdir = os.path.join(cases, name)
+            if not os.path.exists(os.path.join(cdir, "check-coverage.json")):
+                continue
+            found += 1
+            result = check.validate(ROOT, cdir)[0]
+            with open(os.path.join(cdir, "expected-result.json")) as f:
+                self.assertEqual(result["outcome"], json.load(f)["outcome"], name)
+            self.assertEqual(result["outcome"], "invalid", name)
+            self.assertEqual(check.leaf_only(ROOT, cdir)[:2], ("accept", []), name)
+        self.assertEqual(found, 4)
 
 
 if __name__ == "__main__":

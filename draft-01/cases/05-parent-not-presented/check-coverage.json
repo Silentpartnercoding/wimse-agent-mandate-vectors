@@ -1,0 +1,172 @@
+{
+  "note": "Non-normative. -01 defines no member of the Validation Result that lists the steps performed or skipped; this file records them for these vectors only. The status words are this file's own, except skipped, not_evaluated and the codes, which are the draft's.",
+  "full_chain": {
+    "outcome": "invalid",
+    "authority": "not_evaluated",
+    "errors": [
+      "chain_broken"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "name": "Chain and context",
+        "status": "performed",
+        "detail": "chain_broken recorded on the leaf"
+      },
+      {
+        "step": 2,
+        "name": "Structure",
+        "status": "performed",
+        "detail": "leaf and WIT"
+      },
+      {
+        "step": 3,
+        "name": "Profile conformance",
+        "status": "skipped",
+        "detail": "skipped: no root is reached (Section 9.3 step 1)"
+      },
+      {
+        "step": 4,
+        "name": "Signatures and keys",
+        "status": "skipped",
+        "detail": "skipped: no root is reached (Section 9.3 step 1)"
+      },
+      {
+        "step": 5,
+        "name": "Framework compatibility",
+        "status": "skipped",
+        "detail": "skipped: no root is reached (Section 9.3 step 1)"
+      },
+      {
+        "step": 6,
+        "name": "Time",
+        "status": "performed",
+        "detail": "leaf and WIT"
+      },
+      {
+        "step": 7,
+        "name": "Status",
+        "status": "skipped",
+        "detail": "skipped: no root is reached (Section 9.3 step 1)"
+      },
+      {
+        "step": 8,
+        "name": "Links",
+        "status": "skipped",
+        "detail": "premise absent: the leaf's parent was not recovered"
+      },
+      {
+        "step": 9,
+        "name": "Authority",
+        "status": "skipped",
+        "detail": "authority not_evaluated: no root is reached"
+      },
+      {
+        "step": 10,
+        "name": "Binding",
+        "status": "performed"
+      },
+      {
+        "step": 11,
+        "name": "Audience",
+        "status": "performed"
+      },
+      {
+        "step": 12,
+        "name": "Action match",
+        "status": "performed"
+      },
+      {
+        "step": 13,
+        "name": "Optional evidence",
+        "status": "skipped",
+        "detail": "premise absent: no optional evidence"
+      }
+    ]
+  },
+  "leaf_only": {
+    "conclusion": "accept",
+    "codes": [],
+    "steps": [
+      {
+        "step": 1,
+        "name": "Chain and context",
+        "status": "not run",
+        "detail": "parent references are not followed; no root is looked for"
+      },
+      {
+        "step": 2,
+        "name": "Structure",
+        "status": "partly performed",
+        "detail": "leaf mandate and WIT only"
+      },
+      {
+        "step": 3,
+        "name": "Profile conformance",
+        "status": "partly performed",
+        "detail": "leaf mandate and WIT only, under the leaf's tf"
+      },
+      {
+        "step": 4,
+        "name": "Signatures and keys",
+        "status": "partly performed",
+        "detail": "leaf signature verified with the key in its own jwk header; that key's thumbprint is not compared with a parent cnf.jkt; WIT verified under an operator anchor for the leaf's tf; no ancestor or Authority Assertion verified"
+      },
+      {
+        "step": 5,
+        "name": "Framework compatibility",
+        "status": "not run",
+        "detail": "no root, so no framework context to compare with"
+      },
+      {
+        "step": 6,
+        "name": "Time",
+        "status": "partly performed",
+        "detail": "leaf mandate and WIT only"
+      },
+      {
+        "step": 7,
+        "name": "Status",
+        "status": "not run",
+        "detail": "no artifact carries status in these cases"
+      },
+      {
+        "step": 8,
+        "name": "Links",
+        "status": "not run",
+        "detail": "needs the parent"
+      },
+      {
+        "step": 9,
+        "name": "Authority",
+        "status": "not run",
+        "detail": "needs the root and its Authority Assertions"
+      },
+      {
+        "step": 10,
+        "name": "Binding",
+        "status": "performed",
+        "detail": "PoP outcome and WIT match against the leaf (Section 6.1)"
+      },
+      {
+        "step": 11,
+        "name": "Audience",
+        "status": "partly performed",
+        "detail": "leaf aud only"
+      },
+      {
+        "step": 12,
+        "name": "Action match",
+        "status": "performed",
+        "detail": "against the leaf's perms"
+      },
+      {
+        "step": 13,
+        "name": "Optional evidence",
+        "status": "not run",
+        "detail": "no optional evidence in these cases"
+      }
+    ],
+    "missed": "chain_broken"
+  }
+}
