@@ -2,16 +2,10 @@
 """Regenerate the signed vectors for draft-hulea-wimse-agent-mandate-01.
 
 Every output byte is a function of this file, the test keys in ../keys/chei.json
-as published by the draft author for -00, and a Validation Profile.
-
-BLOCKED: the draft author has said he will publish the -01 Validation Profile
-together with -01. As of 1 November 2026 it is not published. Until it is,
-this script derives a provisional profile from the published -00 profile,
-changed only where -01 changes the profile format, and writes it to
-profile-provisional/. Every expected result cites that provisional digest.
-None of the expected results is final until the published profile replaces it:
-put the published file at profile/profil.json, set PUBLISHED_PROFILE_DIGEST,
-and run this script again.
+as published by the draft author for -00 (unchanged for -01), and the -01
+Validation Profile and Trust Anchor Set that the draft author published on
+26 November 2026 (published/profil.json and published/ancore.json, checked
+against their published digests before anything is signed).
 
 Ed25519 signing is deterministic, JSON is written with a fixed member order and
 fixed whitespace, and all times are fixed epoch values.
@@ -31,12 +25,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 DRAFT = "draft-hulea-wimse-agent-mandate-01"
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYS_FILE = os.path.join(HERE, "..", "keys", "chei.json")
-# The -00 profile, as published by the draft author on 27 October 2026.
-PROFILE_00_FILE = os.path.join(HERE, "..", "profile", "profil.json")
-PROFILE_00_DIGEST = "ucNBmXOcdTPn2RcRLMmgQBCdfDRnF3r_KofHgRIbFsc"
-# The -01 profile, once published by the draft author. Not published yet.
-PUBLISHED_PROFILE_FILE = os.path.join(HERE, "profile", "profil.json")
-PUBLISHED_PROFILE_DIGEST = None
+# The -01 Validation Profile and Trust Anchor Set, as published by the draft
+# author on 26 November 2026. Stored byte for byte.
+PUBLISHED_PROFILE_FILE = os.path.join(HERE, "published", "profil.json")
+PUBLISHED_PROFILE_DIGEST = "e_75o85Hd_VBKpBo_Zb9H1KfZNYv7B7R7gqJQz6Xbm4"
+PUBLISHED_ANCHORS_FILE = os.path.join(HERE, "published", "ancore.json")
+PUBLISHED_ANCHORS_DIGEST = "igXyR6Dq_v8vm8Zcr0HgDCl2zqLGkpO7BLSGN_nbInU"
 KEY_NAMES = ["as-1", "mi-1", "op-1", "ai-treasury-1", "ai-reconcile-1", "sl-1"]
 
 # Identifiers from Appendix A.
@@ -144,68 +138,23 @@ def canonical(obj) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def provisional_profile() -> bytes:
-    """The -00 profile changed only where the -01 profile format changes.
-
-    -01 Section 8: iss is added; max_lifetime becomes max_validity keyed by
-    typ; max_period becomes its own framework member; self_schemes is added.
-    Every limit keeps its -00 value. self_schemes is empty because no case has
-    a root whose delegator equals its principal.
-    """
-    raw = open(PROFILE_00_FILE, "rb").read()
-    if sha256_b64u(raw) != PROFILE_00_DIGEST:
-        raise SystemExit("-00 profil.json does not match its published digest")
-    p = json.loads(raw)
-    p["iss"] = RP
-    for fw in p["frameworks"].values():
-        ml = fw.pop("max_lifetime")
-        fw["max_validity"] = {
-            "mandate+jwt": ml["mandate"],
-            "authority+jwt": ml["authority"],
-            "authority+sd-jwt": ml["authority"],
-            "wit+jwt": ml["wit"],
-            "eat+jwt": ml["attestation_result"],
-            "agent-exposure+jwt": ml["exposure_statement"],
-        }
-        fw["max_period"] = ml["max_period"]
-        fw["self_schemes"] = []
-    return canonical(p)
-
-
-if PUBLISHED_PROFILE_DIGEST is not None:
-    PROFILE_BYTES = open(PUBLISHED_PROFILE_FILE, "rb").read()
-    if sha256_b64u(PROFILE_BYTES) != PUBLISHED_PROFILE_DIGEST:
-        raise SystemExit("profil.json does not match its published digest")
-    PROFILE_DIR = "profile"
-    PROFILE_STATUS = "published by the draft author"
-else:
-    PROFILE_BYTES = provisional_profile()
-    PROFILE_DIR = "profile-provisional"
-    PROFILE_STATUS = ("PROVISIONAL: derived from the -00 profile; the -01 profile is not "
-                      "published yet, so this digest and every expected result citing it will change")
+PROFILE_BYTES = open(PUBLISHED_PROFILE_FILE, "rb").read()
+if sha256_b64u(PROFILE_BYTES) != PUBLISHED_PROFILE_DIGEST:
+    raise SystemExit("published/profil.json does not match its published digest")
+PROFILE_DIR = "profile"
+PROFILE_STATUS = "published by the draft author on 26 November 2026"
 PROFILE = json.loads(PROFILE_BYTES)
-if PROFILE.get("uri") != PROFILE_URI:
-    raise SystemExit("profil.json names a different URI")
 
-# Trust Anchor Set in the -01 format (Section 9.1). The draft author has not
-# published one; this set is written for these vectors.
-TRUST_ANCHORS = [
-    {"role": "mandate_issuer", "iss": [MANDATE_ISSUER], "keys": ["mi-1"], "frameworks": [TF]},
-    {"role": "authority_source", "iss": [REGISTER], "keys": ["as-1"], "frameworks": [TF]},
-    {"role": "operator", "iss": [OPERATOR], "keys": ["op-1"], "frameworks": [TF]},
-]
+ANCHORS_BYTES = open(PUBLISHED_ANCHORS_FILE, "rb").read()
+if sha256_b64u(ANCHORS_BYTES) != PUBLISHED_ANCHORS_DIGEST:
+    raise SystemExit("published/ancore.json does not match its published digest")
+TRUST_ANCHORS = json.loads(ANCHORS_BYTES)["anchors"]
+# Every anchor key must be the public part of the published test key of that kid.
+for _a in TRUST_ANCHORS:
+    for _k in _a["keys"]:
+        if _k != dict(KEYS[_k["kid"]]["pub"], kid=_k["kid"]):
+            raise SystemExit("anchor key %s differs from keys/chei.json" % _k["kid"])
 
-
-def anchors_bytes() -> bytes:
-    anchors = []
-    for a in TRUST_ANCHORS:
-        a2 = dict(a)
-        a2["keys"] = [dict(KEYS[n]["pub"], kid=n) for n in a["keys"]]
-        anchors.append(a2)
-    return canonical({"anchors": anchors})
-
-
-ANCHORS_BYTES = anchors_bytes()
 
 # ---------------------------------------------------------------- Appendix A story
 

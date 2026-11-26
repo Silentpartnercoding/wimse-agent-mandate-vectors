@@ -2,11 +2,11 @@
   "outcome": "invalid",
   "profile": {
     "uri": "https://bank.example/profiles/agents/3",
-    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+    "dig": "e_75o85Hd_VBKpBo_Zb9H1KfZNYv7B7R7gqJQz6Xbm4"
   },
   "anchors": {
     "uri": "https://bank.example/anchors/7",
-    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+    "dig": "igXyR6Dq_v8vm8Zcr0HgDCl2zqLGkpO7BLSGN_nbInU"
   },
   "time": 1792972800,
   "tf": "https://tf.example/finance",

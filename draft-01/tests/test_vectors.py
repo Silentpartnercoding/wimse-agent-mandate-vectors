@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GENERATED = ["cases", "profile-provisional", "trust-anchors.json", "anchors-ref.json"]
+GENERATED = ["cases", "profile", "trust-anchors.json", "anchors-ref.json"]
 
 
 def compare_trees(a, b):

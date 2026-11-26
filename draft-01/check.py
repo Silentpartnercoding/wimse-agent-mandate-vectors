@@ -301,7 +301,7 @@ def sum_max_budgets_ok(perms):
 
 
 def validate(vdir, cdir):
-    pdir = "profile" if os.path.isdir(os.path.join(vdir, "profile")) else "profile-provisional"
+    pdir = "profile" if os.path.isdir(os.path.join(vdir, "profile")) else "profile"
     profile_bytes = open(os.path.join(vdir, pdir, "profil.json"), "rb").read()
     profile = json.loads(profile_bytes)
     anchors_bytes = open(os.path.join(vdir, "trust-anchors.json"), "rb").read()
@@ -754,7 +754,7 @@ LEAF_ONLY_TRACE = {1: "not run", 2: "partly performed", 3: "partly performed",
 
 
 def leaf_only(vdir, cdir):
-    pdir = "profile" if os.path.isdir(os.path.join(vdir, "profile")) else "profile-provisional"
+    pdir = "profile" if os.path.isdir(os.path.join(vdir, "profile")) else "profile"
     profile = json.loads(open(os.path.join(vdir, pdir, "profil.json"), "rb").read())
     anchors = json.loads(open(os.path.join(vdir, "trust-anchors.json"), "rb").read())["anchors"]
     pres = json.load(open(os.path.join(cdir, "presentation.json")))
