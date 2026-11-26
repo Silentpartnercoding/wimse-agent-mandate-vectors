@@ -457,11 +457,16 @@ def validate(vdir, cdir):
         return False
 
     verified = set()
-    if root is not None and fw is not None:
+    # Section 9.3 (end): an artifact that failed step 2 is not examined by
+    # steps 3 to 8, so step 4 is not performed for it and its claims are not
+    # authenticated (Section 9.6).
+    failed_2 = {e["artifact"]["dig"] for e in errors
+                if e["code"] == "malformed" and "artifact" in e}
+    if root is not None and fw is not None and root.ref["dig"] not in failed_2:
         if verify_role(root, "mandate_issuer", ctx):
             verified.add(root.ref["dig"])
     for i, m in enumerate(chain):
-        if m is root or fw is None:
+        if m is root or fw is None or m.ref["dig"] in failed_2:
             # Step 1: with no root reached, or no accepted framework context,
             # step 4 is skipped for every artifact and records nothing.
             continue

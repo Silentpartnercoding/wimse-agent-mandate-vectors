@@ -110,6 +110,15 @@ def load_keys():
 
 KEYS = load_keys()
 
+# An extra test key for the authority-source cases that need a signer no Trust
+# Anchor Set lists. It is not part of the published key set: it is derived from a
+# fixed label, so anyone can regenerate it. Test use only.
+UNTRUSTED_SEED = hashlib.sha256(b"wimse-agent-mandate-vectors untrusted authority source").digest()
+_u = Ed25519PrivateKey.from_private_bytes(UNTRUSTED_SEED)
+_ux = _u.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+KEYS["x-untrusted-1"] = {"priv": _u, "x": _ux, "pub": public_jwk(_ux)}
+OTHER_REGISTER = "https://other-register.example"
+
 
 def jkt(name: str) -> str:
     return thumbprint(KEYS[name]["pub"])
@@ -201,9 +210,10 @@ ANCHORS_BYTES = anchors_bytes()
 # ---------------------------------------------------------------- Appendix A story
 
 
-def authority_payload(exp=1824336000, delegator=None):
-    return {
-        "iss": REGISTER,
+def authority_payload(exp=1824336000, delegator=None, iss=None, max_amount="100000.00",
+                      cumulative=False, status=False):
+    p = {
+        "iss": iss or REGISTER,
         "jti": "aa-5c1e",
         "iat": 1792800000,
         "exp": exp,
@@ -213,16 +223,25 @@ def authority_payload(exp=1824336000, delegator=None):
             "type": "payment_initiation",
             "constraints": [
                 {"pred": "eq", "ptr": "/instructedAmount/currency", "value": "EUR"},
-                {"pred": "max", "ptr": "/instructedAmount/amount", "value": "100000.00"},
+                {"pred": "max", "ptr": "/instructedAmount/amount", "value": max_amount},
             ],
         }],
         "max_depth": 1,
         "tf": TF,
     }
+    if cumulative:
+        # A cumulative limit on the delegator's own authority: Section 5 says
+        # powers MUST NOT contain stateful constraints.
+        p["powers"][0]["constraints"].append(
+            {"pred": "sum_max", "ptr": "/instructedAmount/amount", "value": "50000.00",
+             "period": 2592000, "budget": "monthly-out"})
+    if status:
+        p["status"] = {"status_list": {"idx": 412, "uri": "https://register.example/status/3"}}
+    return p
 
 
-def root_payload(aa_jws, root_max="20000.00", max_depth=1, jti="ma-90b2"):
-    return {
+def root_payload(aa_jws, root_max="20000.00", max_depth=1, jti="ma-90b2", aa_iss=None):
+    p = {
         "iss": MANDATE_ISSUER,
         "sub": TREASURY,
         "jti": jti,
@@ -232,7 +251,7 @@ def root_payload(aa_jws, root_max="20000.00", max_depth=1, jti="ma-90b2"):
         "cnf": {"jkt": jkt("ai-treasury-1")},
         "principal": dict(PRINCIPAL),
         "delegator": dict(DELEGATOR),
-        "authority": [ref(aa_jws, iss=REGISTER)],
+        "authority": [ref(aa_jws, iss=aa_iss or REGISTER)],
         "perms": [{
             "type": "payment_initiation",
             "actions": ["initiate"],
@@ -252,6 +271,11 @@ def root_payload(aa_jws, root_max="20000.00", max_depth=1, jti="ma-90b2"):
         "tf": TF,
         "loa": "substantial",
     }
+    if root_max is None:
+        # No per-payment max: the root limits amounts only through sum_max.
+        p["perms"][0]["constraints"] = [
+            c for c in p["perms"][0]["constraints"] if c["pred"] != "max"]
+    return p
 
 
 def sub_payload(root_jws, iban="DE89370400440532013000"):
@@ -332,15 +356,39 @@ def second_authority_payload():
 
 def build_case(variant):
     """variant: baseline | root_broader | aa_not_presented | aa_expired | second_aa_not_presented
-    | parent_not_presented | leaf_payee_outside_root | root_no_subdelegation | aa_other_delegator"""
+    | parent_not_presented | leaf_payee_outside_root | root_no_subdelegation | aa_other_delegator
+    | root_no_authority | root_empty_authority | aa_digest_mismatch | aa_untrusted_issuer
+    | aa_wrong_role_key | root_sum_max_only | aa_cumulative | aa_status_unavailable"""
     aa_exp = 1792886400 if variant == "aa_expired" else 1824336000
-    aa_p = authority_payload(exp=aa_exp,
-                             delegator=OTHER_DELEGATOR if variant == "aa_other_delegator" else None)
-    aa = sign(hdr("authority+jwt", kid="as-1"), aa_p, "as-1")
+    aa_kw = {"exp": aa_exp,
+             "delegator": OTHER_DELEGATOR if variant == "aa_other_delegator" else None}
+    aa_key, aa_kid = "as-1", "as-1"
+    if variant == "aa_untrusted_issuer":
+        aa_kw["iss"] = OTHER_REGISTER
+        aa_key, aa_kid = "x-untrusted-1", "x-1"
+    if variant == "aa_wrong_role_key":
+        aa_key, aa_kid = "mi-1", "mi-1"
+    if variant == "aa_cumulative":
+        aa_kw["cumulative"] = True
+    if variant == "aa_status_unavailable":
+        aa_kw["status"] = True
+    aa_p = authority_payload(**aa_kw)
+    aa = sign(hdr("authority+jwt", kid=aa_kid), aa_p, aa_key)
     aa2 = aa2_p = None
-    root_max = "200000.00" if variant == "root_broader" else "20000.00"
+    # aa_other: an Authority Assertion that is presented but not referenced.
+    aa_other = aa_other_p = None
+    if variant == "aa_digest_mismatch":
+        # Same iss and jti as the referenced assertion, signed by the trusted
+        # source, but different bytes: powers allow 150000.00, not 100000.00.
+        aa_other_p = authority_payload(max_amount="150000.00")
+        aa_other = sign(hdr("authority+jwt", kid="as-1"), aa_other_p, "as-1")
+    root_max = {"root_broader": "200000.00", "root_sum_max_only": None}.get(variant, "20000.00")
     root_depth = 0 if variant == "root_no_subdelegation" else 1
-    root_p = root_payload(aa, root_max=root_max, max_depth=root_depth)
+    root_p = root_payload(aa, root_max=root_max, max_depth=root_depth, aa_iss=aa_p["iss"])
+    if variant == "root_no_authority":
+        del root_p["authority"]
+    if variant == "root_empty_authority":
+        root_p["authority"] = []
     if variant == "second_aa_not_presented":
         aa2_p = second_authority_payload()
         aa2 = sign(hdr("authority+jwt", kid="as-1"), aa2_p, "as-1")
@@ -357,14 +405,24 @@ def build_case(variant):
     sub = sign(hdr("mandate+jwt", jwk=dict(KEYS["ai-treasury-1"]["pub"])), sub_p, "ai-treasury-1")
     wit_p = wit_payload()
     wit = sign(hdr("wit+jwt", kid="op-1"), wit_p, "op-1")
-    evidence = [root] if variant == "aa_not_presented" else [root, aa]
+    if variant in ("aa_not_presented", "aa_digest_mismatch"):
+        evidence = [root] + ([aa_other] if aa_other else [])
+        aa_role = "not_presented"
+    elif variant in ("root_no_authority", "root_empty_authority"):
+        evidence = [root, aa]
+        aa_role = "unreferenced"
+    else:
+        evidence = [root, aa]
+        aa_role = "presented"
     return {
         "aa": aa, "aa_p": aa_p, "aa2": aa2, "aa2_p": aa2_p,
+        "aa_other": aa_other, "aa_other_p": aa_other_p,
         "root": root, "sub": sub, "wit": wit,
         "root_p": root_p, "sub_p": sub_p, "wit_p": wit_p,
         "parent": parent, "parent_p": parent_p,
         "evidence": evidence, "ad_bytes": compact(request(iban)),
-        "aa_presented": variant != "aa_not_presented",
+        "aa_presented": aa_role == "presented",
+        "aa_role": aa_role,
     }
 
 
@@ -511,6 +569,140 @@ CASES = [
         "aa_supports": False,
         "defect": "authority_mismatch",
     },
+    # Cases 09 to 16: the authority check (Sections 5, 9.3 steps 2 and 4, 9.4)
+    # on presentations whose root is otherwise valid. No case here is a
+    # leaf-only demonstration, so none writes check-coverage.json.
+    {
+        "dir": "09-root-no-authority-claim",
+        "variant": "root_no_authority",
+        "title": "Root has no authority claim although delegator differs from principal",
+        "change": "The root mandate has no authority member. A matching Authority Assertion "
+                  "(the baseline one) is presented in mandate_evidence but nothing references it.",
+        "appendix_b": "No matching row; expected per Section 4.1 (authority REQUIRED when delegator "
+                      "differs from principal) and 9.3 step 2: invalid, malformed on the root; "
+                      "authority is not_evaluated (9.3, end)",
+        "outcome": "invalid",
+        "authority": "not_evaluated",
+        "errors": lambda c: [{"code": "malformed", "artifact": dref(c["root"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+        "claims": "wit_only",
+    },
+    {
+        "dir": "10-root-empty-authority-array",
+        "variant": "root_empty_authority",
+        "title": "Root authority is an empty array",
+        "change": "The root mandate has authority [] and the baseline Authority Assertion is "
+                  "presented in mandate_evidence but not referenced.",
+        "appendix_b": "No matching row. Section 4.1 does not say that authority must be non-empty, "
+                      "so on a literal reading the root passes step 2 and 9.4 gives authority_missing "
+                      "(no referenced assertion was presented). See README, open point 11.",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [{"code": "authority_missing", "artifact": dref(c["root"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+    },
+    {
+        "dir": "11-authority-digest-mismatch",
+        "variant": "aa_digest_mismatch",
+        "title": "Presented Authority Assertion does not match the digest the root references",
+        "change": "The root references the baseline Authority Assertion by digest. The presentation "
+                  "carries a different Authority Assertion with the same iss and jti, signed by the "
+                  "trusted source, whose powers allow 150000.00. The referenced one is left out.",
+        "appendix_b": "No matching row; expected per Sections 4.3 (hints play no part in matching) "
+                      "and 9.2: the presented assertion is ignored, so invalid, authority_missing, "
+                      "with authority_not_presented for the reference",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [{"code": "authority_missing", "artifact": dref(c["root"])}],
+        "diagnostics": lambda c: [{"code": "authority_not_presented", "artifact": dref(c["aa"])}],
+        "aa_supports": False,
+    },
+    {
+        "dir": "12-authority-issuer-not-trusted",
+        "variant": "aa_untrusted_issuer",
+        "title": "Authority Assertion issued by a source no Trust Anchor Set lists",
+        "change": "The Authority Assertion's iss is https://other-register.example and it is signed "
+                  "with a key that appears in no anchor. The root references it by digest and it is "
+                  "presented. Its content is the baseline's.",
+        "appendix_b": "No matching row; expected per Sections 9.1 and 9.3 step 4: signature_invalid "
+                      "on the assertion; it does not support the root, so authority_insufficient "
+                      "on the root",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [
+            {"code": "authority_insufficient", "artifact": dref(c["root"])},
+            {"code": "signature_invalid", "artifact": dref(c["aa"])},
+        ],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+    },
+    {
+        "dir": "13-authority-signed-with-other-role-key",
+        "variant": "aa_wrong_role_key",
+        "title": "Authority Assertion signed with a key the set lists only for another role",
+        "change": "The Authority Assertion keeps iss https://register.example but is signed with "
+                  "the mandate issuer's key (kid mi-1).",
+        "appendix_b": "No matching row; expected per Section 9.1: role_mismatch on the assertion; "
+                      "authority_insufficient on the root",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [
+            {"code": "authority_insufficient", "artifact": dref(c["root"])},
+            {"code": "role_mismatch", "artifact": dref(c["aa"])},
+        ],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+    },
+    {
+        "dir": "14-root-limits-amount-only-by-sum-max",
+        "variant": "root_sum_max_only",
+        "title": "Root has a monthly sum_max but no per-payment max the assertion requires",
+        "change": "The root mandate drops its max constraint on /instructedAmount/amount and keeps "
+                  "sum_max 50000.00 per 2592000 s. The Authority Assertion powers carry max "
+                  "100000.00 on the same pointer.",
+        "appendix_b": "No matching row; expected per Section 4.7 rule 6 (every constraint in the "
+                      "parent needs a same-pointer constraint at least as strict in the child, and "
+                      "Table 2 has no rule that sum_max satisfies max): invalid, authority_insufficient",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [{"code": "authority_insufficient", "artifact": dref(c["root"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+    },
+    {
+        "dir": "15-authority-powers-cumulative-limit",
+        "variant": "aa_cumulative",
+        "title": "Authority Assertion states a monthly limit in powers",
+        "change": "The Authority Assertion powers add sum_max 50000.00 per 2592000 s to the baseline "
+                  "constraints. The root is the baseline root.",
+        "appendix_b": "No matching row; expected per Section 5 (powers MUST NOT contain stateful "
+                      "constraints) and 9.3 step 2: malformed on the assertion; it does not support "
+                      "the root, so authority_insufficient on the root",
+        "outcome": "invalid",
+        "authority": "refuted",
+        "errors": lambda c: [
+            {"code": "authority_insufficient", "artifact": dref(c["root"])},
+            {"code": "malformed", "artifact": dref(c["aa"])},
+        ],
+        "diagnostics": lambda c: [],
+        "aa_supports": False,
+    },
+    {
+        "dir": "16-authority-status-unavailable",
+        "variant": "aa_status_unavailable",
+        "title": "Authority Assertion carries a status reference and no Status List Token is presented",
+        "change": "The Authority Assertion adds a status claim. No Status List Token is input.",
+        "appendix_b": "Section 9.4: supported_status_unresolved; the outcome is indeterminate, not "
+                      "valid and not invalid; alternatives are not emptied (Section 9.6 empties "
+                      "them only for invalid)",
+        "outcome": "indeterminate",
+        "authority": "supported_status_unresolved",
+        "errors": lambda c: [{"code": "status_unavailable", "artifact": dref(c["aa"])}],
+        "diagnostics": lambda c: [],
+        "aa_supports": True,
+    },
 ]
 
 STEP_NAMES = {
@@ -637,8 +829,14 @@ def expected_result(case, c, profile_ref, anchors_ref):
     # Role names: mandate_issuer for the root. Table 3 calls the issuer of a
     # sub-delegated mandate the delegating agent instance but defines no token
     # for it; agent_instance is kept from the -00 vectors (see README).
-    for jws, p, role in ((c["root"], c["root_p"], "mandate_issuer"),
-                         (c["sub"], c["sub_p"], "agent_instance")):
+    mandate_claims = ((c["root"], c["root_p"], "mandate_issuer"),
+                      (c["sub"], c["sub_p"], "agent_instance"))
+    if case.get("claims") == "wit_only":
+        # The root failed step 2, so step 4 was not performed for it, and the
+        # claims of the sub-delegated mandate need every mandate above it
+        # authenticated (Section 9.6).
+        mandate_claims = ()
+    for jws, p, role in mandate_claims:
         for name in ("iss", "sub", "principal", "delegator", "perms", "loa"):
             if name in p:
                 claims.append(claim(name, p[name], jws, role))
@@ -697,10 +895,13 @@ def main(out):
     for case in CASES:
         c = build_case(case["variant"])
         d = os.path.join(out, "cases", case["dir"])
-        if c["aa_presented"]:
-            write(os.path.join(d, "authority-assertion.jws"), c["aa"].encode("ascii"))
-        else:
-            write(os.path.join(d, "authority-assertion-not-presented.jws"), c["aa"].encode("ascii"))
+        aa_file = {"presented": "authority-assertion.jws",
+                   "not_presented": "authority-assertion-not-presented.jws",
+                   "unreferenced": "authority-assertion-unreferenced.jws"}[c["aa_role"]]
+        write(os.path.join(d, aa_file), c["aa"].encode("ascii"))
+        if c["aa_other"] is not None:
+            write(os.path.join(d, "authority-assertion-presented-digest-mismatch.jws"),
+                  c["aa_other"].encode("ascii"))
         if c["aa2"] is not None:
             write(os.path.join(d, "authority-assertion-2-not-presented.jws"), c["aa2"].encode("ascii"))
         if c["parent"] is not None:
@@ -732,8 +933,13 @@ def main(out):
         }
         write(os.path.join(d, "inputs.json"), pretty(inputs))
         decoded = {}
-        key = "authority_assertion" if c["aa_presented"] else "authority_assertion_not_presented"
+        key = {"presented": "authority_assertion",
+               "not_presented": "authority_assertion_not_presented",
+               "unreferenced": "authority_assertion_unreferenced"}[c["aa_role"]]
         decoded[key] = {"header": json.loads(_part(c["aa"], 0)), "payload": c["aa_p"]}
+        if c["aa_other"] is not None:
+            decoded["authority_assertion_presented_digest_mismatch"] = {
+                "header": json.loads(_part(c["aa_other"], 0)), "payload": c["aa_other_p"]}
         if c["aa2"] is not None:
             decoded["authority_assertion_2_not_presented"] = {
                 "header": json.loads(_part(c["aa2"], 0)), "payload": c["aa2_p"]}

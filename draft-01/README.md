@@ -3,6 +3,7 @@
 Work in progress. These vectors follow revision
 [-01](https://datatracker.ietf.org/doc/html/draft-hulea-wimse-agent-mandate-01)
 and cover the four authority rows of Appendix B plus the Appendix A baseline.
+Cases 09 to 16 add failure vectors for the authority check.
 Cases 05 to 08 add presentations that a receiver checking only the leaf
 mandate, its WIT and the PoP binding would accept, and that full-chain
 validation rejects.
@@ -72,6 +73,14 @@ with nonce `vector-nonce-0001`.
 | 06-leaf-payee-outside-root | none (see below) | invalid | established | not_attenuated (leaf) | none | empty |
 | 07-root-forbids-subdelegation | none | invalid | established | depth_exceeded (leaf) | none | empty |
 | 08-authority-other-delegator | none | invalid | refuted | authority_mismatch (root) | none | empty |
+| 09-root-no-authority-claim | none (Section 4.1, 9.3 step 2) | invalid | not_evaluated | malformed (root) | none | empty |
+| 10-root-empty-authority-array | none (see open point 11) | invalid | refuted | authority_missing (root) | none | empty |
+| 11-authority-digest-mismatch | none (Sections 4.3, 9.2) | invalid | refuted | authority_missing (root) | authority_not_presented (the reference) | empty |
+| 12-authority-issuer-not-trusted | none (Sections 9.1, 9.3 step 4) | invalid | refuted | authority_insufficient (root), signature_invalid (assertion) | none | empty |
+| 13-authority-signed-with-other-role-key | none (Section 9.1) | invalid | refuted | authority_insufficient (root), role_mismatch (assertion) | none | empty |
+| 14-root-limits-amount-only-by-sum-max | none (Section 4.7 rule 6) | invalid | refuted | authority_insufficient (root) | none | empty |
+| 15-authority-powers-cumulative-limit | none (Section 5, 9.3 step 2) | invalid | refuted | authority_insufficient (root), malformed (assertion) | none | empty |
+| 16-authority-status-unavailable | none (Section 9.4) | indeterminate | supported_status_unresolved | status_unavailable (assertion) | none | perm 0, sum_max Obligation |
 
 Case 04 adds a second reference to the root's `authority` array. The second
 assertion differs from the first only in `jti` (`aa-7d20`) and is left out of
@@ -111,6 +120,50 @@ provisional profile.
 
 In cases 06 to 08 every other step passes, so the error listed is the only
 one.
+
+Cases 09 to 16 test the authority check (Sections 5, 9.3 and 9.4) with a root
+that is otherwise valid. Each changes one thing from the baseline:
+
+- 09: the root has no `authority` member, although its delegator differs from
+  its principal. The baseline Authority Assertion is presented but nothing
+  references it, so Section 9.2 ignores it. The root fails step 2, so the
+  authority check is not evaluated, step 4 is not performed for the root, and
+  `claims` holds only the WIT's (Section 9.6).
+- 10: the root has `authority: []`, with the same unreferenced assertion
+  presented. Nothing in Section 4.1 forbids an empty array, so the root passes
+  step 2 and Section 9.4 gives authority_missing.
+- 11: the root references the baseline Authority Assertion by digest. The
+  presentation carries another assertion with the same `iss` and `jti`, signed
+  by the trusted source, whose powers allow 150000.00. Hints play no part in
+  matching (Section 4.3), so it is ignored and does not appear in the result.
+  The referenced assertion is in `authority-assertion-not-presented.jws`, the
+  presented one in `authority-assertion-presented-digest-mismatch.jws`.
+- 12: the assertion's `iss` is `https://other-register.example`, signed with a
+  key in no anchor. The key is derived in `generate.py` from a fixed label and
+  is not one of the published keys. step 4 gives signature_invalid; the
+  assertion does not support the root, and its parties match, so the root gets
+  authority_insufficient. Both codes stay errors because authority is refuted.
+- 13: the assertion keeps `iss` `https://register.example` but is signed with
+  the mandate issuer's key. Section 9.1 gives role_mismatch.
+- 14: the root drops its `max` on `/instructedAmount/amount` and keeps
+  `sum_max` 50000.00 per 2592000 s. The assertion's powers carry `max`
+  100000.00 on that pointer. Section 4.7 rule 6 needs a same-pointer
+  constraint at least as strict, and Table 2 has no rule under which `sum_max`
+  satisfies `max`.
+- 15: the assertion's powers add `sum_max` 50000.00 per 2592000 s. Section 5
+  says powers MUST NOT contain stateful constraints, so step 2 gives malformed
+  for the assertion, which then does not support the root. A monthly limit
+  cannot be stated in an Authority Assertion in -01.
+- 16: the assertion carries a `status` claim and no Status List Token is
+  input. It supports the root, and step 7 gives status_unavailable, which has
+  the effect indeterminate, so authority is supported_status_unresolved and
+  the outcome is indeterminate. `alternatives` is not empty, because
+  Section 9.6 empties it only when the outcome is invalid. Section 10.1 has the
+  RP treat indeterminate as a denial unless its policy says otherwise.
+
+`check.py` now skips step 4 for an artifact that failed step 2, as the end of
+Section 9.3 says. Before, it verified a malformed root and so listed its
+claims. No case before 09 has a malformed mandate.
 
 ## Leaf-only receiver (non-normative)
 
@@ -206,6 +259,25 @@ The words `performed`, `partly performed` and `not run` are this file's own.
     Trust Anchor Set and Status List Tokens. Adding an anchor changes the
     Trust Anchor Set digest that every result of cases 00 to 04 cites, so
     those cases would no longer be unchanged.
+
+11. Section 4.1 does not say whether `authority` may be an empty array in a
+    root whose delegator differs from its principal. Case 10 takes the literal
+    reading (authority_missing). A reading that makes an empty array malformed
+    gives malformed and authority not_evaluated instead; the outcome is
+    invalid either way.
+12. Section 5 allows no stateful constraint in `powers`, and Appendix A's
+    assertion limits one payment to 100000.00. Nothing in an assertion can
+    state a monthly limit, so the check does not compare the root's `sum_max`
+    with anything (cases 14 and 15).
+13. Section 4.7: a root with `sum_max` and no `max` on the same pointer is not
+    attenuated with respect to an assertion that has a `max` there (case 14),
+    even when the `sum_max` value is below that `max`.
+14. Section 9.2: an artifact in `mandate_evidence` that no reference matches is
+    ignored and does not appear in the result (case 11), so the RP cannot see
+    that a different assertion with the same `iss` and `jti` was presented.
+15. Cases 09 to 16 were written from the -01 text by the same author as
+    `check.py`, so agreement between the two shows consistency, not
+    independent confirmation. The profile is still provisional.
 
 ## Run
 

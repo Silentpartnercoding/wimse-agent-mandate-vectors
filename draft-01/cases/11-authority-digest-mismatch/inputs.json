@@ -1,0 +1,21 @@
+{
+  "case": "Presented Authority Assertion does not match the digest the root references",
+  "change_from_baseline": "The root references the baseline Authority Assertion by digest. The presentation carries a different Authority Assertion with the same iss and jti, signed by the trusted source, whose powers allow 150000.00. The referenced one is left out.",
+  "appendix_b": "No matching row; expected per Sections 4.3 (hints play no part in matching) and 9.2: the presented assertion is ignored, so invalid, authority_missing, with authority_not_presented for the reference",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

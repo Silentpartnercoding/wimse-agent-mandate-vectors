@@ -1,0 +1,21 @@
+{
+  "case": "Authority Assertion signed with a key the set lists only for another role",
+  "change_from_baseline": "The Authority Assertion keeps iss https://register.example but is signed with the mandate issuer's key (kid mi-1).",
+  "appendix_b": "No matching row; expected per Section 9.1: role_mismatch on the assertion; authority_insufficient on the root",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

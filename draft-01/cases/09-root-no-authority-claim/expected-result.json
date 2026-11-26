@@ -1,0 +1,53 @@
+{
+  "outcome": "invalid",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "time": 1792972800,
+  "tf": "https://tf.example/finance",
+  "chain": [
+    {
+      "dig": "uQkvqgs5nlfmOTxRbYcAd5Py6gfKaihVIel568mmb0k"
+    },
+    {
+      "dig": "AsmR84QQUZw-dX0r55hrC1nv19voKtC3vQW92lsY9d4"
+    }
+  ],
+  "errors": [
+    {
+      "code": "malformed",
+      "artifact": {
+        "dig": "uQkvqgs5nlfmOTxRbYcAd5Py6gfKaihVIel568mmb0k"
+      }
+    }
+  ],
+  "diagnostics": [],
+  "authority": "not_evaluated",
+  "claims": [
+    {
+      "claim": "iss",
+      "value": "https://treasury.example",
+      "artifact": {
+        "dig": "0fnzJ0bzgIAknh22uoJZQhrXEZX7h9H2ggtB3iNW8HM"
+      },
+      "role": "operator"
+    },
+    {
+      "claim": "sub",
+      "value": "spiffe://treasury.example/agents/reconcile-2",
+      "artifact": {
+        "dig": "0fnzJ0bzgIAknh22uoJZQhrXEZX7h9H2ggtB3iNW8HM"
+      },
+      "role": "operator"
+    }
+  ],
+  "alternatives": [],
+  "evidence": [],
+  "rejected": [],
+  "status_evidence": []
+}

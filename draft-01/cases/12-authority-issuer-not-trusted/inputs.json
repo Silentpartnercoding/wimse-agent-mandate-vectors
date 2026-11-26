@@ -1,0 +1,21 @@
+{
+  "case": "Authority Assertion issued by a source no Trust Anchor Set lists",
+  "change_from_baseline": "The Authority Assertion's iss is https://other-register.example and it is signed with a key that appears in no anchor. The root references it by digest and it is presented. Its content is the baseline's.",
+  "appendix_b": "No matching row; expected per Sections 9.1 and 9.3 step 4: signature_invalid on the assertion; it does not support the root, so authority_insufficient on the root",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

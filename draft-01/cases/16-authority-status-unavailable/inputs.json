@@ -1,0 +1,21 @@
+{
+  "case": "Authority Assertion carries a status reference and no Status List Token is presented",
+  "change_from_baseline": "The Authority Assertion adds a status claim. No Status List Token is input.",
+  "appendix_b": "Section 9.4: supported_status_unresolved; the outcome is indeterminate, not valid and not invalid; alternatives are not emptied (Section 9.6 empties them only for invalid)",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "3FJGQInVq3WXc81cWFSU8UPouAn0Uu3Kfr28wNkajSM"
+  },
+  "profile_status": "PROVISIONAL: derived from the -00 profile; the -01 profile is not published yet, so this digest and every expected result citing it will change",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "K0hzysdbEi9l8Sv9kD8-NsBq0OKy-KXpCqhOLzAmcqQ"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}
