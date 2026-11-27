@@ -1,0 +1,21 @@
+{
+  "case": "Root references two Authority Assertions, one established and one expired",
+  "change_from_baseline": "The root authority array gains a second reference, to an Authority Assertion that differs from the first only in jti (aa-8f31) and exp (1792886400, so at T it is past exp + max_clock_skew). The presentation carries both.",
+  "appendix_b": "valid; expired diagnostic",
+  "time": 1792972800,
+  "rp": "https://bank.example",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "e_75o85Hd_VBKpBo_Zb9H1KfZNYv7B7R7gqJQz6Xbm4"
+  },
+  "profile_status": "published by the draft author on 26 November 2026",
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "igXyR6Dq_v8vm8Zcr0HgDCl2zqLGkpO7BLSGN_nbInU"
+  },
+  "pop": {
+    "outcome": "ok",
+    "nonce": "vector-nonce-0001"
+  },
+  "status_list_tokens": []
+}

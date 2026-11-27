@@ -1,0 +1,329 @@
+{
+  "outcome": "valid",
+  "profile": {
+    "uri": "https://bank.example/profiles/agents/3",
+    "dig": "e_75o85Hd_VBKpBo_Zb9H1KfZNYv7B7R7gqJQz6Xbm4"
+  },
+  "anchors": {
+    "uri": "https://bank.example/anchors/7",
+    "dig": "igXyR6Dq_v8vm8Zcr0HgDCl2zqLGkpO7BLSGN_nbInU"
+  },
+  "time": 1792972800,
+  "tf": "https://tf.example/finance",
+  "chain": [
+    {
+      "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+    },
+    {
+      "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+    }
+  ],
+  "errors": [],
+  "diagnostics": [
+    {
+      "code": "expired",
+      "artifact": {
+        "dig": "I9_qfAZ9G5TYOs1vUz0_dQ5rEZIbTzH5Xz9pTCNz2rA"
+      }
+    }
+  ],
+  "authority": "established",
+  "claims": [
+    {
+      "claim": "iss",
+      "value": "https://mandates.treasury.example",
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "sub",
+      "value": "spiffe://treasury.example/agents/payments-7",
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "principal",
+      "value": {
+        "id": "J40/0000/2020",
+        "scheme": "urn:example:reg"
+      },
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "delegator",
+      "value": {
+        "id": "p-41f9",
+        "scheme": "urn:example:pairwise"
+      },
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "perms",
+      "value": [
+        {
+          "type": "payment_initiation",
+          "actions": [
+            "initiate"
+          ],
+          "locations": [
+            "https://bank.example/payments"
+          ],
+          "constraints": [
+            {
+              "pred": "eq",
+              "ptr": "/instructedAmount/currency",
+              "value": "EUR"
+            },
+            {
+              "pred": "max",
+              "ptr": "/instructedAmount/amount",
+              "value": "20000.00"
+            },
+            {
+              "pred": "in",
+              "ptr": "/creditorAccount/iban",
+              "value": [
+                "RO49AAAA1B31007593840000",
+                "DE89370400440532013000"
+              ]
+            },
+            {
+              "pred": "sum_max",
+              "ptr": "/instructedAmount/amount",
+              "value": "50000.00",
+              "period": 2592000,
+              "budget": "monthly-out"
+            },
+            {
+              "pred": "cosign_above",
+              "ptr": "/instructedAmount/amount",
+              "value": "10000.00"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "loa",
+      "value": "substantial",
+      "artifact": {
+        "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+      },
+      "role": "mandate_issuer"
+    },
+    {
+      "claim": "iss",
+      "value": "spiffe://treasury.example/agents/payments-7",
+      "artifact": {
+        "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+      },
+      "role": "agent_instance"
+    },
+    {
+      "claim": "sub",
+      "value": "spiffe://treasury.example/agents/reconcile-2",
+      "artifact": {
+        "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+      },
+      "role": "agent_instance"
+    },
+    {
+      "claim": "principal",
+      "value": {
+        "id": "J40/0000/2020",
+        "scheme": "urn:example:reg"
+      },
+      "artifact": {
+        "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+      },
+      "role": "agent_instance"
+    },
+    {
+      "claim": "delegator",
+      "value": {
+        "id": "spiffe://treasury.example/agents/payments-7",
+        "scheme": "urn:example:workload"
+      },
+      "artifact": {
+        "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+      },
+      "role": "agent_instance"
+    },
+    {
+      "claim": "perms",
+      "value": [
+        {
+          "type": "payment_initiation",
+          "actions": [
+            "initiate"
+          ],
+          "locations": [
+            "https://bank.example/payments"
+          ],
+          "constraints": [
+            {
+              "pred": "eq",
+              "ptr": "/instructedAmount/currency",
+              "value": "EUR"
+            },
+            {
+              "pred": "max",
+              "ptr": "/instructedAmount/amount",
+              "value": "5000.00"
+            },
+            {
+              "pred": "eq",
+              "ptr": "/creditorAccount/iban",
+              "value": "DE89370400440532013000"
+            },
+            {
+              "pred": "sum_max",
+              "ptr": "/instructedAmount/amount",
+              "value": "20000.00",
+              "period": 2592000,
+              "budget": "monthly-out"
+            },
+            {
+              "pred": "cosign_above",
+              "ptr": "/instructedAmount/amount",
+              "value": "5000.00"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "dig": "udMBN-AWjpQlsyMKJwPlo6OZmmv-f-uN2owGnGKWKZ4"
+      },
+      "role": "agent_instance"
+    },
+    {
+      "claim": "iss",
+      "value": "https://register.example",
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "principal",
+      "value": {
+        "id": "J40/0000/2020",
+        "scheme": "urn:example:reg"
+      },
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "delegator",
+      "value": {
+        "id": "p-41f9",
+        "scheme": "urn:example:pairwise"
+      },
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "powers",
+      "value": [
+        {
+          "type": "payment_initiation",
+          "constraints": [
+            {
+              "pred": "eq",
+              "ptr": "/instructedAmount/currency",
+              "value": "EUR"
+            },
+            {
+              "pred": "max",
+              "ptr": "/instructedAmount/amount",
+              "value": "100000.00"
+            }
+          ]
+        }
+      ],
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "max_depth",
+      "value": 1,
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "iat",
+      "value": 1792800000,
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "exp",
+      "value": 1824336000,
+      "artifact": {
+        "dig": "Mh6IRjiP12zJj9aJ6cV2RqJn1j4QSI00ppkmQLM1Ac0"
+      },
+      "role": "authority_source"
+    },
+    {
+      "claim": "iss",
+      "value": "https://treasury.example",
+      "artifact": {
+        "dig": "0fnzJ0bzgIAknh22uoJZQhrXEZX7h9H2ggtB3iNW8HM"
+      },
+      "role": "operator"
+    },
+    {
+      "claim": "sub",
+      "value": "spiffe://treasury.example/agents/reconcile-2",
+      "artifact": {
+        "dig": "0fnzJ0bzgIAknh22uoJZQhrXEZX7h9H2ggtB3iNW8HM"
+      },
+      "role": "operator"
+    }
+  ],
+  "alternatives": [
+    {
+      "perm": 0,
+      "obligations": [
+        {
+          "type": "sum_max",
+          "constraint": 3,
+          "root": {
+            "dig": "PAEqkRuaTmbEj45yKPqQPPj8Xcg_lLbDG5ZaCBCVsTM"
+          },
+          "budget": "monthly-out",
+          "period": 2592000,
+          "value": "20000.00",
+          "amount": "4000.00"
+        }
+      ]
+    }
+  ],
+  "evidence": [],
+  "rejected": [],
+  "status_evidence": []
+}

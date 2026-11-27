@@ -303,11 +303,21 @@ def second_authority_payload():
     return p
 
 
+def second_authority_expired_payload():
+    """Case 17: a second Authority Assertion the root references and the
+    presentation carries, past its exp at T. It differs from the first only in
+    jti (aa-8f31) and exp, which is case 03's 1792886400."""
+    p = authority_payload(exp=1792886400)
+    p["jti"] = "aa-8f31"
+    return p
+
+
 def build_case(variant):
     """variant: baseline | root_broader | aa_not_presented | aa_expired | second_aa_not_presented
     | parent_not_presented | leaf_payee_outside_root | root_no_subdelegation | aa_other_delegator
     | root_no_authority | root_empty_authority | aa_digest_mismatch | aa_untrusted_issuer
-    | aa_wrong_role_key | root_sum_max_only | aa_cumulative | aa_status_unavailable"""
+    | aa_wrong_role_key | root_sum_max_only | aa_cumulative | aa_status_unavailable
+    | second_aa_expired"""
     aa_exp = 1792886400 if variant == "aa_expired" else 1824336000
     aa_kw = {"exp": aa_exp,
              "delegator": OTHER_DELEGATOR if variant == "aa_other_delegator" else None}
@@ -342,6 +352,10 @@ def build_case(variant):
         aa2_p = second_authority_payload()
         aa2 = sign(hdr("authority+jwt", kid="as-1"), aa2_p, "as-1")
         root_p["authority"].append(ref(aa2, iss=REGISTER))
+    if variant == "second_aa_expired":
+        aa2_p = second_authority_expired_payload()
+        aa2 = sign(hdr("authority+jwt", kid="as-1"), aa2_p, "as-1")
+        root_p["authority"].append(ref(aa2, iss=REGISTER))
     root = sign(hdr("mandate+jwt", kid="mi-1"), root_p, "mi-1")
     # Case 05: the leaf's parent is a root that is never presented. It has the
     # baseline claims except jti, so its digest differs from the presented root.
@@ -360,9 +374,15 @@ def build_case(variant):
     elif variant in ("root_no_authority", "root_empty_authority"):
         evidence = [root, aa]
         aa_role = "unreferenced"
+    elif variant == "second_aa_expired":
+        evidence = [root, aa, aa2]
+        aa_role = "presented"
     else:
         evidence = [root, aa]
         aa_role = "presented"
+    aa2_role = None
+    if aa2 is not None:
+        aa2_role = "presented" if aa2 in evidence else "not_presented"
     return {
         "aa": aa, "aa_p": aa_p, "aa2": aa2, "aa2_p": aa2_p,
         "aa_other": aa_other, "aa_other_p": aa_other_p,
@@ -372,6 +392,7 @@ def build_case(variant):
         "evidence": evidence, "ad_bytes": compact(request(iban)),
         "aa_presented": aa_role == "presented",
         "aa_role": aa_role,
+        "aa2_role": aa2_role,
     }
 
 
@@ -652,6 +673,20 @@ CASES = [
         "diagnostics": lambda c: [],
         "aa_supports": True,
     },
+    {
+        "dir": "17-second-authority-expired",
+        "variant": "second_aa_expired",
+        "title": "Root references two Authority Assertions, one established and one expired",
+        "change": "The root authority array gains a second reference, to an Authority Assertion "
+                  "that differs from the first only in jti (aa-8f31) and exp (1792886400, so at "
+                  "T it is past exp + max_clock_skew). The presentation carries both.",
+        "appendix_b": "valid; expired diagnostic",
+        "outcome": "valid",
+        "authority": "established",
+        "errors": lambda c: [],
+        "diagnostics": lambda c: [{"code": "expired", "artifact": dref(c["aa2"])}],
+        "aa_supports": True,
+    },
 ]
 
 STEP_NAMES = {
@@ -852,7 +887,9 @@ def main(out):
             write(os.path.join(d, "authority-assertion-presented-digest-mismatch.jws"),
                   c["aa_other"].encode("ascii"))
         if c["aa2"] is not None:
-            write(os.path.join(d, "authority-assertion-2-not-presented.jws"), c["aa2"].encode("ascii"))
+            aa2_file = {"presented": "authority-assertion-2.jws",
+                        "not_presented": "authority-assertion-2-not-presented.jws"}[c["aa2_role"]]
+            write(os.path.join(d, aa2_file), c["aa2"].encode("ascii"))
         if c["parent"] is not None:
             write(os.path.join(d, "parent-mandate-not-presented.jws"), c["parent"].encode("ascii"))
         write(os.path.join(d, "root-mandate.jws"), c["root"].encode("ascii"))
@@ -890,7 +927,9 @@ def main(out):
             decoded["authority_assertion_presented_digest_mismatch"] = {
                 "header": json.loads(_part(c["aa_other"], 0)), "payload": c["aa_other_p"]}
         if c["aa2"] is not None:
-            decoded["authority_assertion_2_not_presented"] = {
+            aa2_key = {"presented": "authority_assertion_2",
+                       "not_presented": "authority_assertion_2_not_presented"}[c["aa2_role"]]
+            decoded[aa2_key] = {
                 "header": json.loads(_part(c["aa2"], 0)), "payload": c["aa2_p"]}
         if c["parent"] is not None:
             decoded["parent_mandate_not_presented"] = {
